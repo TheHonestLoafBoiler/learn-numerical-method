@@ -64,8 +64,8 @@ def rollout_with_snapshots(
 
 def solve_forward(
                  initial_state: np.ndarray,
-                 theta: float,
-                 nu: float,
+                 nu1: float,
+                 nu2: float,
                  d1: np.ndarray,
                  d2: np.ndarray,
                  final_time: float,
@@ -74,7 +74,7 @@ def solve_forward(
                  ) -> tuple[np.ndarray, np.ndarray]:
     def forward_rhs(state: np.ndarray) -> np.ndarray:
         # Close over fixed PDE parameters and derivative matrices for the RK4 step.
-        return burgers_rhs(state, theta, nu, d1, d2)
+        return burgers_rhs(state, nu1, nu2, d1, d2)
 
     def step(u: np.ndarray) -> np.ndarray:
         # RK4 advances the semi-discrete ODE; boundary values are reset afterward.
@@ -98,8 +98,8 @@ def solve_forward(
 
 def solve_forward_sensitivity(
                              initial_state: np.ndarray,
-                             theta: float,
-                             nu: float,
+                             nu1: float,
+                             nu2: float,
                              d1: np.ndarray,
                              d2: np.ndarray,
                              final_time: float,
@@ -111,13 +111,13 @@ def solve_forward_sensitivity(
     augmented_initial_state = np.concatenate([initial_state, np.zeros(n)])
 
     def rhs(state: np.ndarray) -> np.ndarray:
-        # First n entries are the state u; final n entries are s = du/dtheta.
+        # First n entries are the state u; final n entries are s = du/dnu1.
         u, s = state[:n], state[n:]
         # Concatenate the state and sensitivity RHS values back into one vector.
         return np.concatenate(
             [
-                burgers_rhs(u, theta, nu, d1, d2),
-                sensitivity_rhs(u, s, theta, nu, d1, d2),
+                burgers_rhs(u, nu1, nu2, d1, d2),
+                sensitivity_rhs(u, s, nu1, nu2, d1, d2),
             ]
         )
 

@@ -263,8 +263,8 @@ def fit_initial_neural_field(
 def solve_neural_field_forward(
                                initial_state: np.ndarray,
                                x: np.ndarray,
-                               theta: float,
-                               nu: float,
+                               nu1: float,
+                               nu2: float,
                                d1: np.ndarray,
                                d2: np.ndarray,
                                final_time: float,
@@ -300,7 +300,7 @@ def solve_neural_field_forward(
 
     for step in range(1, total_steps + 1):
         state = neural_field_forward(x, weights, config)
-        rhs = burgers_rhs(state, theta, nu, d1, d2)
+        rhs = burgers_rhs(state, nu1, nu2, d1, d2)
         # Recompute J at the current weights because the tangent space changes.
         jacobian = neural_field_jacobian(x, weights, config)
         # gamma is the projected weight velocity whose induced field motion approximates RHS.
@@ -334,8 +334,8 @@ def solve_neural_field_forward(
 def solve_neural_field_forward_sensitivity(
                                            initial_state: np.ndarray,
                                            x: np.ndarray,
-                                           theta: float,
-                                           nu: float,
+                                           nu1: float,
+                                           nu2: float,
                                            d1: np.ndarray,
                                            d2: np.ndarray,
                                            final_time: float,
@@ -344,7 +344,7 @@ def solve_neural_field_forward_sensitivity(
                                            config: NeuralFieldConfig | None = None,
                                            progress_callback: Callable[[str, int, int], None] | None = None,
                                            ) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]:
-    """Evolve projected neural-field state and scalar theta sensitivity."""
+    """Evolve projected neural-field state and scalar nu1 sensitivity."""
     config = config or NeuralFieldConfig()
     if initial_state.shape != x.shape:
         raise ValueError("initial_state and x must have the same shape")
@@ -364,7 +364,7 @@ def solve_neural_field_forward_sensitivity(
     )
     weights = fit.weights.copy()
     state = fit.reconstruction.copy()
-    # Initial condition does not depend on theta, so du0/dtheta starts at zero.
+    # Initial condition does not depend on nu1, so du0/dnu1 starts at zero.
     sensitivity = np.zeros_like(initial_state)
     history[0] = state
     sensitivity_history[0] = sensitivity
@@ -381,7 +381,7 @@ def solve_neural_field_forward_sensitivity(
         # The same regularized normal matrix projects both state and sensitivity rates.
         lhs = _regularized_normal_matrix(jacobian, config.alpha)
 
-        rhs = burgers_rhs(state, theta, nu, d1, d2)
+        rhs = burgers_rhs(state, nu1, nu2, d1, d2)
         gamma = np.linalg.solve(lhs, jacobian.T @ rhs)
         projected_rhs = jacobian @ gamma
 
@@ -389,8 +389,8 @@ def solve_neural_field_forward_sensitivity(
         sensitivity_increment = sensitivity_rhs(
             state,
             sensitivity,
-            theta,
-            nu,
+            nu1,
+            nu2,
             d1,
             d2,
         )
@@ -432,6 +432,6 @@ def solve_neural_field_forward_sensitivity(
         "projection_errors": projection_errors,
         "sensitivity_projection_errors": sensitivity_projection_errors,
         "method": "regularized_projected_neural_field_forward_sensitivity",
-        "sensitivity_parameter": "theta",
+        "sensitivity_parameter": "nu1",
     }
     return times, history, sensitivity_history, metadata

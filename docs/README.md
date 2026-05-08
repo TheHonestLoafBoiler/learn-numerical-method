@@ -26,34 +26,34 @@ features we care about:
 We use the viscous Burgers model
 
 ```text
-u_t + theta * u * u_x = nu * u_xx
+u_t + nu1 * u * u_x = nu2 * u_xx
 ```
 
-where `theta` controls the strength of nonlinear transport and `nu` is the
+where `nu1` controls the strength of nonlinear transport and `nu2` is the
 viscosity. After spatial discretization, the PDE becomes
 
 ```text
-du/dt = F(u, theta).
+du/dt = F(u, nu1).
 ```
 
 The local sensitivity is
 
 ```text
-s = du/dtheta,
-ds/dt = F_u(u, theta) s + F_theta(u, theta).
+s = du/dnu1,
+ds/dt = F_u(u, nu1) s + F_nu1(u, nu1).
 ```
 
 For this particular parameterization,
 
 ```text
-s_t = -u u_x - theta * (s u_x + u s_x) + nu s_xx.
+s_t = -u u_x - nu1 * (s u_x + u s_x) + nu2 s_xx.
 ```
 
 The key inverse-problem idea is that, near a reference parameter, a small
 parameter perturbation gives a first-order state perturbation:
 
 ```text
-u(theta + delta) approx u(theta) + delta * s(theta).
+u(nu1 + delta) approx u(nu1) + delta * s(nu1).
 ```
 
 That is the local bridge between a forward solver and parameter recovery.
@@ -80,14 +80,14 @@ solvers are still the RK4 discretized forward methods in
 `u(X; W)` and advances the weights through regularized projected dynamics:
 
 ```text
-(J.T @ J + alpha I) gamma = J.T @ F(u, theta)
+(J.T @ J + alpha I) gamma = J.T @ F(u, nu1)
 W <- W + dt * gamma
 ```
 
 The comparison notebook at
 `../burger_equation/neural_field_forward_compare.ipynb` plots the initial
 neural-field fit, the RK4 and EDNN final states, relative L2 error over time,
-and the space-time error field. It also compares `du/dtheta` from the RK4
+and the space-time error field. It also compares `du/dnu1` from the RK4
 forward sensitivity equation against the EDNN projected sensitivity update.
 
 For EDNN sensitivity, the full semi-discrete sensitivity RHS is projected onto
@@ -95,7 +95,7 @@ the current columns of `J = du(X; W) / dW` at every time step.
 
 ## Shared Recovery Backend
 
-Parameter recovery now has a backend-agnostic scalar `theta` loop. The loop
+Parameter recovery now has a backend-agnostic scalar `nu1` loop. The loop
 uses final-time state mismatch and a supplied forward sensitivity history, so
 RK4 and EDNN use the same Gauss-Newton update and differ only in the
 forward-sensitivity backend.
@@ -107,5 +107,22 @@ projection diagnostics to make `alpha`, network size, and initial-fit settings
 visible from inside the notebook.
 
 The current recovery implementation is scalar and final-time-only: it recovers
-`theta` with fixed `nu`. Generic vector-parameter recovery is left as a later
+`nu1` with fixed `nu2`. Generic vector-parameter recovery is left as a later
 extension.
+
+## Convention and Validation Notes
+
+The repository now uses one Burgers parameter convention throughout:
+
+```text
+nu1 = nonlinear transport coefficient
+nu2 = viscosity
+```
+
+Notebook LaTeX should use `\nu_1` and `\nu_2`; code and saved metadata should
+use lowercase `nu1` and `nu2`, except for local notebook constants such as
+`NU1_TRUE` and `NU2`.
+
+The notebooks were validated after this convention update by scanning markdown
+cells for malformed LaTeX and stale `theta` references, compiling the Python
+modules, and executing every code cell in all four Burgers notebooks.

@@ -9,15 +9,15 @@ import numpy as np
 
 def burgers_rhs(
                u: np.ndarray,
-               theta: float,
-               nu: float,
+               nu1: float,
+               nu2: float,
                d1: np.ndarray,
                d2: np.ndarray,
                ) -> np.ndarray:
     # Matrix-vector products apply the finite-difference derivative operators.
     ux = d1 @ u
-    # Semi-discrete Burgers equation: u_t = -theta * u * u_x + nu * u_xx.
-    rhs = -theta * u * ux + nu * (d2 @ u)
+    # Semi-discrete Burgers equation: u_t = -nu1 * u * u_x + nu2 * u_xx.
+    rhs = -nu1 * u * ux + nu2 * (d2 @ u)
     # Boundary values are constrained by homogeneous Dirichlet conditions.
     rhs[0] = 0.0
     rhs[-1] = 0.0
@@ -41,8 +41,8 @@ def rk4_update(
 def sensitivity_rhs(
                    u: np.ndarray,
                    s: np.ndarray,
-                   theta: float,
-                   nu: float,
+                   nu1: float,
+                   nu2: float,
                    d1: np.ndarray,
                    d2: np.ndarray,
                    ) -> np.ndarray:
@@ -50,15 +50,15 @@ def sensitivity_rhs(
     ux = d1 @ u
     sx = d1 @ s
     sxx = d2 @ s
-    # Differentiate u_t = -theta*u*u_x + nu*u_xx with respect to theta.
-    rhs = -u * ux - theta * (s * ux + u * sx) + nu * sxx
-    # Since u is pinned to zero at the boundary, du/dtheta is pinned there too.
+    # Differentiate u_t = -nu1*u*u_x + nu2*u_xx with respect to nu1.
+    rhs = -u * ux - nu1 * (s * ux + u * sx) + nu2 * sxx
+    # Since u is pinned to zero at the boundary, du/dnu1 is pinned there too.
     rhs[0] = 0.0
     rhs[-1] = 0.0
     return rhs
 
 
-def final_time_gauss_newton_update(
+def final_time_gauss_newton_nu1_update(
                                   solution: np.ndarray,
                                   data: np.ndarray,
                                   sensitivity: np.ndarray,
@@ -68,7 +68,7 @@ def final_time_gauss_newton_update(
     residual = solution[-1] - data[-1]
     # dx turns the vector dot product into a grid-integral approximation.
     objective = 0.5 * dx * float(np.dot(residual, residual))
-    # Scalar Gauss-Newton step for minimizing the final-time objective in theta.
+    # Scalar Gauss-Newton step for minimizing the final-time objective in nu1.
     numerator = dx * float(np.dot(residual, sensitivity[-1]))
     denominator = dx * float(np.dot(sensitivity[-1], sensitivity[-1]))
     if denominator == 0.0:

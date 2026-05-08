@@ -53,12 +53,12 @@ def save_recovery_results(
                           data: np.ndarray,
                           solution: np.ndarray,
                           sensitivity: np.ndarray,
-                          theta_history: list[float],
+                          nu1_history: list[float],
                           objective_history: list[float],
-                          theta_true: float,
-                          theta_initial: float,
-                          theta_recovered: float,
-                          nu: float,
+                          nu1_true: float,
+                          nu1_initial: float,
+                          nu1_recovered: float,
+                          nu2: float,
                           dt: float,
                           sensitivity_method: str,
                           path: Path | str = OUTPUT_DIR / "burgers_sensitivity_recovery.npz",
@@ -72,12 +72,12 @@ def save_recovery_results(
             "data": data,
             "solution": solution,
             "sensitivity": sensitivity,
-            "theta_history": np.array(theta_history),
+            "nu1_history": np.array(nu1_history),
             "objective_history": np.array(objective_history),
-            "theta_true": theta_true,
-            "theta_initial": theta_initial,
-            "theta_recovered": theta_recovered,
-            "nu": nu,
+            "nu1_true": nu1_true,
+            "nu1_initial": nu1_initial,
+            "nu1_recovered": nu1_recovered,
+            "nu2": nu2,
             "dt": dt,
             "boundary_condition": "homogeneous_dirichlet",
             "sensitivity_method": sensitivity_method,
@@ -98,8 +98,8 @@ def plot_run(
         results["x"],
         results["times"],
         results["solution"],
-        float(results["theta"]),
-        float(results["nu"]),
+        float(results["nu1"]),
+        float(results["nu2"]),
     )
     figure_path = figure_dir / "burgers_diagnostics.png"
     fig.savefig(figure_path, dpi=160)
@@ -115,8 +115,8 @@ def plot_solution(
                   x: np.ndarray,
                   times: np.ndarray,
                   solution: np.ndarray,
-                  theta: float,
-                  nu: float,
+                  nu1: float,
+                  nu2: float,
                   ) -> tuple[Figure, np.ndarray]:
     # Two-panel diagnostic: selected time slices plus the full space-time image.
     fig, axes = plt.subplots(1, 2, figsize=(11.0, 4.6), constrained_layout=True)
@@ -125,7 +125,7 @@ def plot_solution(
     axes[0].plot(x, solution[0], "--", label="initial", linewidth=1.8)
     axes[0].plot(x, solution[len(solution) // 2], label="midpoint", linewidth=1.8)
     axes[0].plot(x, solution[-1], label="final", linewidth=2.2)
-    axes[0].set_title(f"Burgers evolution (theta={theta:.2f}, nu={nu:.2f})")
+    axes[0].set_title(f"Burgers evolution (nu1={nu1:.2f}, nu2={nu2:.2f})")
     axes[0].set_xlabel("x")
     axes[0].set_ylabel("u")
     axes[0].legend()
@@ -160,9 +160,9 @@ def plot_recovery(
         results["data"],
         results["solution"],
         results["sensitivity"],
-        results["theta_history"],
+        results["nu1_history"],
         results["objective_history"],
-        float(results["theta_true"]),
+        float(results["nu1_true"]),
     )
 
     figure_path = figure_dir / "burgers_sensitivity_recovery.png"
@@ -180,11 +180,11 @@ def plot_recovery_summary(
                           data: np.ndarray,
                           solution: np.ndarray,
                           sensitivity: np.ndarray,
-                          theta_history: np.ndarray | list[float],
+                          nu1_history: np.ndarray | list[float],
                           objective_history: np.ndarray | list[float],
-                          theta_true: float,
+                          nu1_true: float,
                           ) -> tuple[Figure, np.ndarray]:
-    # Four-panel summary mirrors the recovery story: data fit, theta path, objective, sensitivity.
+    # Four-panel summary mirrors the recovery story: data fit, nu1 path, objective, sensitivity.
     fig, axes = plt.subplots(2, 2, figsize=(11.0, 7.5), constrained_layout=True)
 
     # The recovered model should match the synthetic final-time data.
@@ -196,23 +196,23 @@ def plot_recovery_summary(
     axes[0, 0].set_ylabel("u")
     axes[0, 0].legend()
 
-    # Theta history shows whether the local update moves toward the true value.
-    axes[0, 1].plot(theta_history, marker="o")
-    axes[0, 1].axhline(theta_true, color="black", linestyle="--", linewidth=1.2, label="true theta")
+    # nu1 history shows whether the local update moves toward the true value.
+    axes[0, 1].plot(nu1_history, marker="o")
+    axes[0, 1].axhline(nu1_true, color="black", linestyle="--", linewidth=1.2, label="true nu1")
     axes[0, 1].set_title("Parameter recovery")
     axes[0, 1].set_xlabel("iteration")
-    axes[0, 1].set_ylabel("theta")
+    axes[0, 1].set_ylabel("nu1")
     axes[0, 1].legend()
 
     # Semilog scale makes late-iteration objective reduction visible.
     axes[1, 0].semilogy(objective_history, marker="o")
     axes[1, 0].set_title("Final-time objective")
     axes[1, 0].set_xlabel("iteration")
-    axes[1, 0].set_ylabel("J(theta)")
+    axes[1, 0].set_ylabel("J(nu1)")
 
     # The final sensitivity is the direction used in the scalar Gauss-Newton update.
     axes[1, 1].plot(x, sensitivity[-1], linewidth=2.0)
-    axes[1, 1].set_title("Final sensitivity du/dtheta")
+    axes[1, 1].set_title("Final sensitivity du/dnu1")
     axes[1, 1].set_xlabel("x")
     axes[1, 1].set_ylabel("s")
 

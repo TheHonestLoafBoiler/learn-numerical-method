@@ -14,7 +14,7 @@ from .utils_solve import solve_forward_sensitivity
 ForwardSensitivityBackend = Callable[..., dict[str, Any] | tuple[Any, ...]]
 
 
-def final_time_theta_update(
+def final_time_nu1_update(
                             solution: np.ndarray,
                             data: np.ndarray,
                             sensitivity: np.ndarray,
@@ -29,7 +29,7 @@ def final_time_theta_update(
     residual = solution[-1] - data[-1]
     # Approximate the spatial L2 objective with a uniform-grid quadrature weight.
     objective = 0.5 * dx * float(np.dot(residual, residual))
-    # Linearized final-time map: u_T(theta + delta) ~= u_T + S_T * delta.
+    # Linearized final-time map: u_T(nu1 + delta) ~= u_T + S_T * delta.
     numerator = dx * float(np.dot(residual, sensitivity[-1]))
     denominator = dx * float(np.dot(sensitivity[-1], sensitivity[-1]))
     # Optional Tikhonov term damps the scalar parameter update.
@@ -74,8 +74,8 @@ def normalize_forward_sensitivity_result(result: dict[str, Any] | tuple[Any, ...
 
 def rk4_forward_sensitivity_backend(
                                     initial_state: np.ndarray,
-                                    theta: float,
-                                    nu: float,
+                                    nu1: float,
+                                    nu2: float,
                                     d1: np.ndarray,
                                     d2: np.ndarray,
                                     final_time: float,
@@ -87,8 +87,8 @@ def rk4_forward_sensitivity_backend(
     # Adapt the existing RK4 API to the shared recovery backend contract.
     times, solution, sensitivity = solve_forward_sensitivity(
         initial_state,
-        theta,
-        nu,
+        nu1,
+        nu2,
         d1,
         d2,
         final_time,
@@ -105,8 +105,8 @@ def rk4_forward_sensitivity_backend(
 
 def ednn_forward_sensitivity_backend(
                                      initial_state: np.ndarray,
-                                     theta: float,
-                                     nu: float,
+                                     nu1: float,
+                                     nu2: float,
                                      d1: np.ndarray,
                                      d2: np.ndarray,
                                      final_time: float,
@@ -123,8 +123,8 @@ def ednn_forward_sensitivity_backend(
     times, solution, sensitivity, metadata = solve_neural_field_forward_sensitivity(
         initial_state,
         x,
-        theta,
-        nu,
+        nu1,
+        nu2,
         d1,
         d2,
         final_time,
@@ -141,11 +141,11 @@ def ednn_forward_sensitivity_backend(
     }
 
 
-def recover_theta_from_final_time_data(
+def recover_nu1_from_final_time_data(
                                        forward_sensitivity_solver: ForwardSensitivityBackend,
                                        initial_state: np.ndarray,
-                                       theta_guess: float,
-                                       nu: float,
+                                       nu1_guess: float,
+                                       nu2: float,
                                        d1: np.ndarray,
                                        d2: np.ndarray,
                                        data: np.ndarray,
@@ -160,25 +160,25 @@ def recover_theta_from_final_time_data(
                                        backend_kwargs: dict[str, Any] | None = None,
                                        progress_callback: Callable[[str, int, int], None] | None = None,
                                        ) -> dict[str, Any]:
-    """Recover scalar theta using a pluggable forward-sensitivity backend."""
+    """Recover scalar nu1 using a pluggable forward-sensitivity backend."""
     if iterations < 1:
         raise ValueError("iterations must be at least 1")
 
     # Copy backend kwargs so callers do not see accidental mutation.
     backend_kwargs = dict(backend_kwargs or {})
-    theta = float(theta_guess)
-    theta_history = [theta]
+    nu1 = float(nu1_guess)
+    nu1_history = [nu1]
     objective_history: list[float] = []
     backend_metadata: list[dict[str, Any]] = []
 
     normalized: dict[str, Any] | None = None
     for iteration in range(iterations):
-        # Backend supplies the trajectory and sensitivity at the current theta.
+        # Backend supplies the trajectory and sensitivity at the current nu1.
         normalized = normalize_forward_sensitivity_result(
             forward_sensitivity_solver(
                 initial_state,
-                theta,
-                nu,
+                nu1,
+                nu2,
                 d1,
                 d2,
                 final_time,
@@ -188,26 +188,26 @@ def recover_theta_from_final_time_data(
             )
         )
         # The recovery loop is backend-agnostic after normalization.
-        delta_theta, objective = final_time_theta_update(
+        delta_nu1, objective = final_time_nu1_update(
             normalized["solution"],
             data,
             normalized["sensitivity"],
             dx,
             recovery_lambda,
         )
-        theta += delta_theta
-        theta_history.append(theta)
+        nu1 += delta_nu1
+        nu1_history.append(nu1)
         objective_history.append(objective)
         backend_metadata.append(normalized["metadata"])
         if progress_callback is not None:
-            progress_callback("theta recovery", iteration + 1, iterations)
+            progress_callback("nu1 recovery", iteration + 1, iterations)
 
-    # Re-solve at the final theta so saved solution/sensitivity match theta_recovered.
+    # Re-solve at the final nu1 so saved solution/sensitivity match nu1_recovered.
     normalized = normalize_forward_sensitivity_result(
         forward_sensitivity_solver(
             initial_state,
-            theta,
-            nu,
+            nu1,
+            nu2,
             d1,
             d2,
             final_time,
@@ -216,7 +216,7 @@ def recover_theta_from_final_time_data(
             **backend_kwargs,
         )
     )
-    _, final_objective = final_time_theta_update(
+    _, final_objective = final_time_nu1_update(
         normalized["solution"],
         data,
         normalized["sensitivity"],
@@ -229,15 +229,15 @@ def recover_theta_from_final_time_data(
     # Return arrays for histories so notebooks can plot directly.
     return {
         "backend_name": backend_name,
-        "theta_history": np.array(theta_history),
+        "nu1_history": np.array(nu1_history),
         "objective_history": np.array(objective_history),
         "times": normalized["times"],
         "solution": normalized["solution"],
         "sensitivity": normalized["sensitivity"],
         "backend_metadata": backend_metadata,
-        "theta_initial": float(theta_guess),
-        "theta_recovered": theta,
-        "nu": nu,
+        "nu1_initial": float(nu1_guess),
+        "nu1_recovered": nu1,
+        "nu2": nu2,
         "dt": dt,
         "recovery_lambda": recovery_lambda,
     }

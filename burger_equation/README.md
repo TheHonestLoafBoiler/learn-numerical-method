@@ -16,7 +16,7 @@ This subfolder is the first concrete experiment for learning PDE evolution.
 - `utils_neural_field.py`: contains the neural-field EDNN representation,
   initial-condition fit, projected weight dynamics, forward rollout, and
   projected forward sensitivity rollout.
-- `utils_recovery.py`: contains backend adapters and the shared scalar `theta`
+- `utils_recovery.py`: contains backend adapters and the shared scalar `nu1`
   recovery loop used by both RK4 and EDNN workflows.
 - `utils_experiment.py`: contains experiment setup, save/load helpers, and
   diagnostic plotting.
@@ -72,7 +72,7 @@ path:
    forward trajectory against the RK4 reference trajectory.
 5. Open `neural_field_parameter_recovery.ipynb` and compare RK4 and EDNN
    recovery with the same backend-agnostic Gauss-Newton loop.
-6. Open `sensitivity_recovery.ipynb` and confirm `theta` is recovered from
+6. Open `sensitivity_recovery.ipynb` and confirm `nu1` is recovered from
    final-time synthetic data.
 
 ## Note on the boundary condition
@@ -118,7 +118,7 @@ represents the state as a small tanh neural field `u(X; W)`. At each time step,
 the method solves the regularized projected dynamics
 
 ```text
-(J.T @ J + alpha I) gamma = J.T @ F(u, theta)
+(J.T @ J + alpha I) gamma = J.T @ F(u, nu1)
 W <- W + dt * gamma
 ```
 
@@ -137,34 +137,55 @@ sensitivity uses the neural-field tangent space at the current weights.
 The RK4 and EDNN recovery workflows use the same final-time scalar
 Gauss-Newton update. The shared loop in `utils_recovery.py` accepts a
 forward-sensitivity backend, so RK4 and EDNN differ only in how they produce
-the state and `du/dtheta` histories.
+the state and `du/dnu1` histories.
 
 The EDNN recovery notebook includes a compact projection-settings sweep. It
 reports initial fit error, state and sensitivity agreement against the RK4
 reference, and mean projection errors so the user can choose `alpha`, network
 width, and initial-fit settings before running recovery.
 
-This recovery path is scalar and final-time-only: it recovers `theta` with
-fixed `nu`. Generic vector-parameter recovery is left for a later extension.
+This recovery path is scalar and final-time-only: it recovers `nu1` with
+fixed `nu2`. Generic vector-parameter recovery is left for a later extension.
+
+## Parameter naming convention
+
+The Burgers notebooks and helpers use `nu1` for the nonlinear transport
+coefficient and `nu2` for viscosity:
+
+```text
+u_t + nu1 * u * u_x = nu2 * u_xx
+```
+
+Notebook markdown writes these as `\nu_1` and `\nu_2`. Saved forward-run files
+use lowercase metadata keys `nu1` and `nu2`, matching the plotting helpers.
+
+## Validation checks
+
+After convention changes, the notebooks were checked for malformed LaTeX and
+old `theta` references, Python modules were compiled, and all notebook code
+cells were executed in order with Matplotlib's noninteractive backend. The
+checks confirmed that the `theta` to `nu1`/`nu2` conversion does not introduce
+runtime errors in the forward, sensitivity, EDNN comparison, or recovery
+notebooks.
 
 ## Local sensitivity recovery
 
-The recovery demo estimates the scalar transport parameter `theta` in
+The recovery demo estimates the scalar transport parameter `nu1` in
 
 ```text
-u_t = -theta * u * (D1 u) + nu * (D2 u)
+u_t = -nu1 * u * (D1 u) + nu2 * (D2 u)
 ```
 
-from noiseless synthetic data. It evolves the sensitivity `s = du/dtheta`:
+from noiseless synthetic data. It evolves the sensitivity `s = du/dnu1`:
 
 ```text
-s_t = -u * (D1 u) - theta * (s * (D1 u) + u * (D1 s)) + nu * (D2 s)
+s_t = -u * (D1 u) - nu1 * (s * (D1 u) + u * (D1 s)) + nu2 * (D2 s)
 ```
 
 Only the final evolved state is used in the Gauss-Newton update. The full
 snapshot history is still saved for plotting and debugging, but the initial
 condition is excluded from the recovery objective because it does not depend on
-`theta`.
+`nu1`.
 
 ## Notebook-oriented library use
 
@@ -183,5 +204,5 @@ x, D1, D2 = dirichlet_grid_and_operators(256, 2*pi)
 u0 = 0.8 * np.sin(x) + 0.25 * np.sin(2.0 * x)
 u0[0] = u0[-1] = 0.0
 times, solution = solve_forward(u0, 1.0, 0.04, D1, D2, 1.0, 5e-4, 101)
-fig, axes = plot_solution(x, times, solution, theta=1.0, nu=0.04)
+fig, axes = plot_solution(x, times, solution, nu1=1.0, nu2=0.04)
 ```
