@@ -1,0 +1,7 @@
+.venv/
+python-*.exe
+burger_equation/output/
+burger_equation/figures/
+__pycache__/
+*.pyc
+*.pdf
